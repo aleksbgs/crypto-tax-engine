@@ -1,0 +1,21 @@
+# Secrets
+.env
+
+# Rails
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+/storage/*
+!/storage/.keep
+/public/assets
+.byebug_history
+/config/master.key
+/config/credentials/*.key
+
+# Ruby / Bundler
+/.bundle
+/vendor/bundle
+
+# OS
+.DS_Store
