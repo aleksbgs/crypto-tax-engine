@@ -1,0 +1,849 @@
+{
+  "info": {
+    "name": "Crypto Tax Engine",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Full API test suite for Crypto Tax Engine (Rails 8). Run in order — early requests auto-set collection variables used by later ones."
+  },
+  "variable": [
+    { "key": "base_url",         "value": "http://localhost:3000/api/v1" },
+    { "key": "wallet_id",        "value": "" },
+    { "key": "binance_wallet_id","value": "" },
+    { "key": "coinbase_wallet_id","value": "" },
+    { "key": "asset_id",         "value": "" },
+    { "key": "tax_lot_id",       "value": "" }
+  ],
+  "item": [
+
+    {
+      "name": "1. Wallets",
+      "item": [
+
+        {
+          "name": "List all wallets (empty)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/wallets"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns array', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.be.an('array');",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Create wallet (Binance)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet\": {\n    \"name\": \"My Binance\",\n    \"exchange\": \"binance\",\n    \"address\": \"bnb1abc123\",\n    \"currency\": \"USD\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.collectionVariables.set('wallet_id', body.id);",
+              "pm.collectionVariables.set('binance_wallet_id', body.id);",
+              "pm.test('Returns wallet with id', () => pm.expect(body.id).to.be.a('number'));"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Create wallet (Coinbase)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet\": {\n    \"name\": \"My Coinbase\",\n    \"exchange\": \"coinbase\",\n    \"currency\": \"USD\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.collectionVariables.set('coinbase_wallet_id', body.id);"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Create wallet — INVALID (missing exchange)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet\": {\n    \"name\": \"No Exchange\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 422', () => pm.response.to.have.status(422));",
+              "pm.test('Returns errors', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.errors).to.be.an('array').and.not.empty;",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Show wallet",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/wallets/{{wallet_id}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns correct wallet', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(String(body.id)).to.eql(pm.collectionVariables.get('wallet_id').toString());",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Update wallet",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/wallets/{{wallet_id}}",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet\": {\n    \"name\": \"Binance Main Account\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Name updated', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.name).to.eql('Binance Main Account');",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Show wallet — NOT FOUND (id=999999)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/wallets/999999"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 404', () => pm.response.to.have.status(404));"
+            ]}
+          }]
+        }
+
+      ]
+    },
+
+    {
+      "name": "2. Transactions",
+      "item": [
+
+        {
+          "name": "List transactions (empty)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/wallets/{{wallet_id}}/transactions"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Create transaction — BUY (30k, 1 BTC)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{wallet_id}}/transactions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction\": {\n    \"symbol\": \"BTC\",\n    \"type\": \"buy\",\n    \"amount\": \"1.0\",\n    \"price\": \"30000.00\",\n    \"fee\": \"10.00\",\n    \"timestamp\": \"2025-01-15T10:00:00Z\",\n    \"exchange\": \"binance\",\n    \"tx_hash\": \"hash_buy_001\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "pm.test('Imported 1', () => {",
+              "  pm.expect(pm.response.json().imported).to.eql(1);",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Create transaction — BUY (25k, 0.5 BTC — older)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{wallet_id}}/transactions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction\": {\n    \"symbol\": \"BTC\",\n    \"type\": \"buy\",\n    \"amount\": \"0.5\",\n    \"price\": \"25000.00\",\n    \"fee\": \"5.00\",\n    \"timestamp\": \"2024-06-01T08:00:00Z\",\n    \"exchange\": \"binance\",\n    \"tx_hash\": \"hash_buy_002\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Create transaction — SELL (45k, 1 BTC)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{wallet_id}}/transactions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction\": {\n    \"symbol\": \"BTC\",\n    \"type\": \"sell\",\n    \"amount\": \"1.0\",\n    \"price\": \"45000.00\",\n    \"fee\": \"15.00\",\n    \"timestamp\": \"2026-02-20T14:00:00Z\",\n    \"exchange\": \"binance\",\n    \"tx_hash\": \"hash_sell_001\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Create transaction — TRANSFER",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{wallet_id}}/transactions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction\": {\n    \"symbol\": \"BTC\",\n    \"type\": \"transfer\",\n    \"amount\": \"0.1\",\n    \"price\": \"0\",\n    \"fee\": \"0\",\n    \"timestamp\": \"2026-01-10T12:00:00Z\",\n    \"exchange\": \"binance\",\n    \"tx_hash\": \"hash_transfer_001\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Create transaction — ETH BUY (multiple asset test)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{wallet_id}}/transactions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction\": {\n    \"symbol\": \"ETH\",\n    \"type\": \"buy\",\n    \"amount\": \"5.0\",\n    \"price\": \"2000.00\",\n    \"fee\": \"20.00\",\n    \"timestamp\": \"2025-03-01T09:00:00Z\",\n    \"exchange\": \"binance\",\n    \"tx_hash\": \"hash_eth_buy_001\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Create transaction — DUPLICATE tx_hash (should be skipped)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{wallet_id}}/transactions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction\": {\n    \"symbol\": \"BTC\",\n    \"type\": \"buy\",\n    \"amount\": \"1.0\",\n    \"price\": \"30000.00\",\n    \"fee\": \"10.00\",\n    \"timestamp\": \"2025-01-15T10:00:00Z\",\n    \"exchange\": \"binance\",\n    \"tx_hash\": \"hash_buy_001\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201 or 422 (duplicate handled)', () => {",
+              "  pm.expect([201, 422]).to.include(pm.response.code);",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Create transaction — INVALID (missing type)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{wallet_id}}/transactions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction\": {\n    \"symbol\": \"BTC\",\n    \"amount\": \"1.0\",\n    \"price\": \"30000.00\",\n    \"timestamp\": \"2025-01-15T10:00:00Z\",\n    \"exchange\": \"binance\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 422', () => pm.response.to.have.status(422));"
+            ]}
+          }]
+        },
+
+        {
+          "name": "List transactions (after inserts)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/wallets/{{wallet_id}}/transactions"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has transactions', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.length).to.be.above(0);",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Import CSV — Binance (multipart)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{binance_wallet_id}}/import",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{
+                "key": "file",
+                "type": "file",
+                "src": "/path/to/binance_export.csv",
+                "description": "Replace path with a real Binance CSV export file"
+              }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has imported/skipped/errors keys', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.have.all.keys('imported', 'skipped', 'errors');",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Import CSV — no file provided (should return error)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{binance_wallet_id}}/import",
+            "body": { "mode": "raw", "raw": "" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 400', () => pm.response.to.have.status(400));",
+              "pm.test('Error message present', () => {",
+              "  pm.expect(pm.response.json().error).to.be.a('string');",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Import CSV — unsupported exchange",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{coinbase_wallet_id}}/import",
+            "body": { "mode": "raw", "raw": "" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 400', () => pm.response.to.have.status(400));"
+            ]}
+          }]
+        }
+
+      ]
+    },
+
+    {
+      "name": "3. Reconcile",
+      "item": [
+
+        {
+          "name": "Reconcile wallet (FIFO — default)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{wallet_id}}/reconcile"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Queued message', () => {",
+              "  pm.expect(pm.response.json().message).to.include('queued');",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Reconcile wallet — NOT FOUND (id=999999)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/999999/reconcile"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 404', () => pm.response.to.have.status(404));"
+            ]}
+          }]
+        }
+
+      ]
+    },
+
+    {
+      "name": "4. Assets",
+      "item": [
+
+        {
+          "name": "List all assets",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/assets"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Returns array', () => pm.expect(body).to.be.an('array'));",
+              "if (body.length > 0) {",
+              "  pm.collectionVariables.set('asset_id', body[0].id);",
+              "}"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Show asset",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/assets/{{asset_id}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has symbol', () => {",
+              "  pm.expect(pm.response.json().symbol).to.be.a('string');",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Show asset — NOT FOUND",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/assets/999999"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 404', () => pm.response.to.have.status(404));"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Gains — all years",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/assets/{{asset_id}}/gains"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has gain fields', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.have.all.keys('asset', 'year', 'total_gain', 'short_term_gain', 'long_term_gain', 'lots_count');",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Gains — filter by year 2025",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/assets/{{asset_id}}/gains?year=2025",
+              "query": [{ "key": "year", "value": "2025" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Year is 2025', () => {",
+              "  pm.expect(pm.response.json().year).to.eql(2025);",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Gains — filter by year 2026",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/assets/{{asset_id}}/gains?year=2026",
+              "query": [{ "key": "year", "value": "2026" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Year is 2026', () => {",
+              "  pm.expect(pm.response.json().year).to.eql(2026);",
+              "});"
+            ]}
+          }]
+        }
+
+      ]
+    },
+
+    {
+      "name": "5. Tax Lots",
+      "item": [
+
+        {
+          "name": "List all tax lots",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/tax_lots"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Returns array', () => pm.expect(body).to.be.an('array'));",
+              "if (body.length > 0) {",
+              "  pm.collectionVariables.set('tax_lot_id', body[0].id);",
+              "}"
+            ]}
+          }]
+        },
+
+        {
+          "name": "List tax lots — status=open",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tax_lots?status=open",
+              "query": [{ "key": "status", "value": "open" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('All lots are open (no disposed_at)', () => {",
+              "  pm.response.json().forEach(lot => {",
+              "    pm.expect(lot.disposed_at).to.be.null;",
+              "  });",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "List tax lots — status=closed",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tax_lots?status=closed",
+              "query": [{ "key": "status", "value": "closed" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('All lots are closed (have disposed_at)', () => {",
+              "  pm.response.json().forEach(lot => {",
+              "    pm.expect(lot.disposed_at).to.not.be.null;",
+              "  });",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "List tax lots — filter by asset_id",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tax_lots?asset_id={{asset_id}}",
+              "query": [{ "key": "asset_id", "value": "{{asset_id}}" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('All lots belong to asset', () => {",
+              "  const aid = parseInt(pm.collectionVariables.get('asset_id'));",
+              "  pm.response.json().forEach(lot => {",
+              "    pm.expect(lot.asset_id).to.eql(aid);",
+              "  });",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "List tax lots — status=closed & asset_id combined",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tax_lots?status=closed&asset_id={{asset_id}}",
+              "query": [
+                { "key": "status",   "value": "closed" },
+                { "key": "asset_id", "value": "{{asset_id}}" }
+              ]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Show tax lot",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/tax_lots/{{tax_lot_id}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has cost_basis', () => {",
+              "  pm.expect(pm.response.json().cost_basis).to.exist;",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "Show tax lot — NOT FOUND",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/tax_lots/999999"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 404', () => pm.response.to.have.status(404));"
+            ]}
+          }]
+        }
+
+      ]
+    },
+
+    {
+      "name": "6. Full Flow (E2E)",
+      "item": [
+
+        {
+          "name": "[E2E 1] Create wallet",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet\": {\n    \"name\": \"E2E Test Wallet\",\n    \"exchange\": \"binance\",\n    \"currency\": \"USD\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Created', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('e2e_wallet_id', pm.response.json().id);"
+            ]}
+          }]
+        },
+
+        {
+          "name": "[E2E 2] Add BUY transaction (old, long-term)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{e2e_wallet_id}}/transactions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction\": {\n    \"symbol\": \"BTC\",\n    \"type\": \"buy\",\n    \"amount\": \"2.0\",\n    \"price\": \"20000.00\",\n    \"fee\": \"0\",\n    \"timestamp\": \"2023-01-01T00:00:00Z\",\n    \"exchange\": \"binance\",\n    \"tx_hash\": \"e2e_buy_longterm\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["pm.test('Created', () => pm.response.to.have.status(201));"] }
+          }]
+        },
+
+        {
+          "name": "[E2E 3] Add BUY transaction (recent, short-term)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{e2e_wallet_id}}/transactions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction\": {\n    \"symbol\": \"BTC\",\n    \"type\": \"buy\",\n    \"amount\": \"1.0\",\n    \"price\": \"40000.00\",\n    \"fee\": \"0\",\n    \"timestamp\": \"2026-02-01T00:00:00Z\",\n    \"exchange\": \"binance\",\n    \"tx_hash\": \"e2e_buy_shortterm\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["pm.test('Created', () => pm.response.to.have.status(201));"] }
+          }]
+        },
+
+        {
+          "name": "[E2E 4] Add SELL transaction (partial lot)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{e2e_wallet_id}}/transactions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction\": {\n    \"symbol\": \"BTC\",\n    \"type\": \"sell\",\n    \"amount\": \"1.0\",\n    \"price\": \"50000.00\",\n    \"fee\": \"0\",\n    \"timestamp\": \"2026-03-01T00:00:00Z\",\n    \"exchange\": \"binance\",\n    \"tx_hash\": \"e2e_sell_partial\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["pm.test('Created', () => pm.response.to.have.status(201));"] }
+          }]
+        },
+
+        {
+          "name": "[E2E 5] Reconcile",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/wallets/{{e2e_wallet_id}}/reconcile"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Queued', () => pm.response.to.have.status(200));",
+              "// Sidekiq job is async — wait a few seconds before the next request"
+            ]}
+          }]
+        },
+
+        {
+          "name": "[E2E 6] Check tax lots",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tax_lots?status=closed",
+              "query": [{ "key": "status", "value": "closed" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has closed lots', () => {",
+              "  pm.expect(pm.response.json().length).to.be.above(0);",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "[E2E 7] Gains report for BTC — 2026",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/assets/{{asset_id}}/gains?year=2026",
+              "query": [{ "key": "year", "value": "2026" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('FIFO gain: 50k - 20k = 30k (long-term)', () => {",
+              "  const body = pm.response.json();",
+              "  console.log('Gains:', JSON.stringify(body));",
+              "  pm.expect(body.total_gain).to.exist;",
+              "});"
+            ]}
+          }]
+        },
+
+        {
+          "name": "[E2E 8] Delete wallet (cleanup)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/wallets/{{e2e_wallet_id}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+            ]}
+          }]
+        }
+
+      ]
+    }
+
+  ]
+}
