@@ -1,15 +1,16 @@
 # Crypto Tax Engine
 
-A Rails API backend for tracking crypto transactions and calculating capital gains taxes
+A Rails 8 API backend for tracking crypto transactions and calculating capital gains taxes.
 
 ## Features
 
-- Import transactions from Binance and Coinbase CSV exports
-- FIFO / LIFO / HIFO cost basis calculation
+- Import transactions from **Binance** and **Coinbase** CSV exports (per-row errors and `parse_errors` in response)
+- **FIFO / LIFO / HIFO** cost basis calculation (pure domain layer under `app/domain/cost_basis`)
 - Short-term vs long-term capital gain classification
-- Background reconciliation via Sidekiq
-- PostgreSQL persistence with full audit trail
-- 110 RSpec tests (models, services, jobs, requests)
+- **Portfolio-level reporting**: realized gains, open positions, unrealized gains (with current prices)
+- Background reconciliation via **Sidekiq** (tax lots superseded, not deleted — full audit trail)
+- PostgreSQL persistence; RuboCop + RSpec + SimpleCov; CI via GitHub Actions
+- **Postman collection** for full API testing (`crypto-tax-engine.postman_collection.json`)
 
 ---
 
@@ -22,25 +23,34 @@ crypto-tax-engine/
 │   │   ├── transaction.rb       # buy / sell / transfer
 │   │   ├── wallet.rb            # exchange account
 │   │   ├── asset.rb             # BTC, ETH, etc.
-│   │   └── tax_lot.rb           # FIFO/LIFO/HIFO lot tracking
+│   │   └── tax_lot.rb           # cost-basis lots (current + superseded)
+│   ├── domain/cost_basis/       # pure tax logic (no DB)
+│   │   ├── transaction_event.rb
+│   │   ├── lot_state.rb
+│   │   ├── engine.rb            # FIFO/LIFO/HIFO calculation
+│   │   └── persistence.rb      # writes Engine results to TaxLot
 │   ├── services/
-│   │   ├── transaction_importer.rb    # generic row importer
-│   │   ├── cost_basis_calculator.rb   # opens/closes tax lots
-│   │   └── gain_calculator.rb         # short/long-term report
+│   │   ├── transaction_importer.rb   # row importer (imported/skipped/errors/parse_errors)
+│   │   ├── cost_basis_calculator.rb   # delegates to domain + persistence
+│   │   ├── gain_calculator.rb        # per-asset gain report
+│   │   ├── portfolio_gains_service.rb
+│   │   ├── portfolio_open_positions_service.rb
+│   │   └── portfolio_unrealized_gains_service.rb
 │   ├── jobs/
-│   │   └── reconcile_transactions_job.rb  # Sidekiq background job
+│   │   └── reconcile_transactions_job.rb  # supersedes old lots, recalculates
 │   └── controllers/api/v1/
 │       ├── wallets_controller.rb
 │       ├── transactions_controller.rb
 │       ├── assets_controller.rb
-│       └── tax_lots_controller.rb
+│       ├── tax_lots_controller.rb
+│       └── portfolio_controller.rb
 ├── lib/exchanges/
-│   ├── binance_importer.rb      # Binance CSV parser
-│   └── coinbase_importer.rb     # Coinbase CSV parser
-├── db/migrate/                  # 4 migrations
-├── spec/                        # 110 RSpec examples
-├── .env                         # local secrets (git-ignored)
-├── .env.example                 # template for new devs
+│   ├── binance_importer.rb
+│   └── coinbase_importer.rb
+├── db/migrate/
+├── spec/                        # RSpec (models, domain, services, jobs, requests)
+├── .github/workflows/ci.yml     # test + lint on push/PR
+├── .env / .env.example
 ├── Dockerfile
 ├── docker-compose.yml
 └── Makefile
@@ -95,11 +105,13 @@ make db-reset       # Drop → create → migrate
 make db-seed        # Run db/seeds.rb
 
 # Development
-make test           # Run RSpec test suite (110 examples)
-make lint           # Run RuboCop
+make test           # Run RSpec (with test DB); coverage in coverage/
+make lint           # Run RuboCop (.rubocop.yml)
 make console        # Rails console
 make routes         # Print all routes
 ```
+
+CI (`.github/workflows/ci.yml`) runs `rspec` and `rubocop` on push/PR to `main` or `master`.
 
 ---
 
@@ -139,11 +151,26 @@ Base URL: `http://localhost:3000/api/v1`
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/tax_lots` | List all tax lots |
+| `GET` | `/tax_lots` | List all tax lots (current only) |
 | `GET` | `/tax_lots?status=open` | Open (undisposed) lots |
 | `GET` | `/tax_lots?status=closed` | Closed (disposed) lots |
 | `GET` | `/tax_lots?asset_id=1` | Lots for a specific asset |
 | `GET` | `/tax_lots/:id` | Get a tax lot |
+
+### Portfolio
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/portfolio/gains` | Portfolio-level realized gains (all assets) |
+| `GET` | `/portfolio/gains?year=2025` | Realized gains filtered by year |
+| `GET` | `/portfolio/open_positions` | Open positions (amount, cost_basis per asset) |
+| `POST` | `/portfolio/unrealized_gains` | Unrealized gains; body: `{ "prices": { "BTC": "50000", "ETH": "3500" } }` |
+
+---
+
+## Postman
+
+Import `crypto-tax-engine.postman_collection.json` into Postman. Set `base_url` to `http://localhost:3000/api/v1`. The collection includes wallets, transactions, import, reconcile, assets, tax lots, **portfolio**, and an E2E flow. Early requests set variables (`wallet_id`, `asset_id`, etc.) used by later ones.
 
 ---
 
@@ -242,13 +269,31 @@ curl -s "http://localhost:3000/api/v1/assets/1/gains?year=2024" | jq
 ### 6. Import from exchange CSV
 
 ```bash
-# Binance CSV
+# Binance CSV (response includes imported, skipped, errors, parse_errors)
 curl -s -X POST http://localhost:3000/api/v1/wallets/1/import \
   -F "file=@/path/to/binance_export.csv"
 
 # Coinbase CSV
 curl -s -X POST http://localhost:3000/api/v1/wallets/2/import \
   -F "file=@/path/to/coinbase_transactions.csv"
+```
+
+### 7. Portfolio endpoints
+
+```bash
+# Portfolio realized gains (all assets)
+curl -s http://localhost:3000/api/v1/portfolio/gains | jq
+
+# Portfolio gains for a specific year
+curl -s "http://localhost:3000/api/v1/portfolio/gains?year=2025" | jq
+
+# Open positions (amount + cost_basis per asset)
+curl -s http://localhost:3000/api/v1/portfolio/open_positions | jq
+
+# Unrealized gains (pass current prices)
+curl -s -X POST http://localhost:3000/api/v1/portfolio/unrealized_gains \
+  -H "Content-Type: application/json" \
+  -d '{"prices":{"BTC":"50000","ETH":"3500"}}' | jq
 ```
 
 ---
@@ -259,20 +304,15 @@ curl -s -X POST http://localhost:3000/api/v1/wallets/2/import \
 make test
 ```
 
-Output:
+RSpec runs with Postgres and Redis via Docker; coverage is written to `coverage/` (SimpleCov). Expect 120+ examples, 0 failures.
 
-```
-110 examples, 0 failures
-```
-
-Test suite covers:
-
-| Category | Examples |
+| Category | Coverage |
 |----------|----------|
-| Models (Wallet, Asset, Transaction, TaxLot) | 44 |
-| Services (CostBasisCalculator, GainCalculator, TransactionImporter) | 32 |
+| Models (Wallet, Asset, Transaction, TaxLot) | Validations, scopes, associations |
+| Domain (CostBasis::Engine) | Pure FIFO/LIFO/HIFO logic |
+| Services (CostBasisCalculator, GainCalculator, TransactionImporter, Portfolio*) | 32+ |
 | Jobs (ReconcileTransactionsJob) | 3 |
-| Request specs (all API endpoints) | 31 |
+| Request specs (wallets, transactions, assets, tax_lots, **portfolio**) | 31+ |
 
 To run a specific file or example:
 
@@ -333,3 +373,11 @@ Copy `.env.example` to `.env` and fill in your values before running.
 | Coinbase | CSV — `Exchanges::CoinbaseImporter` |
 | Manual | Direct API `POST /wallets/:id/transactions` |
 | Kraken, Gemini | Wallet tracking only (no CSV importer yet) |
+
+---
+
+## Docs
+
+- [FUNCTIONAL_SPEC.md](docs/FUNCTIONAL_SPEC.md) — API behavior, cost basis methods, CSV formats
+- [CODE_REFERENCE.md](docs/CODE_REFERENCE.md) — Models, services, jobs, schema
+- [PROJECT_SCAN.md](docs/PROJECT_SCAN.md) — Architecture, data flows, tooling, Postman, next steps
