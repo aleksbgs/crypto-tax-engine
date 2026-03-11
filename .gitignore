@@ -17,7 +17,11 @@
 /.bundle
 /vendor/bundle
 
+# Coverage
+/coverage/
+
 # OS
 .DS_Store
 .idea/*
 .idea/crypto-tax-engine.iml
+PROJECT_SCAN.md

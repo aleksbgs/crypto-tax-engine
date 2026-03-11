@@ -1,29 +1,24 @@
 class TransactionImporter
-  ImportResult = Struct.new(:imported, :skipped, :errors, keyword_init: true)
+  ImportResult = Struct.new(:imported, :skipped, :errors, :parse_errors, keyword_init: true)
 
   def initialize(wallet)
     @wallet = wallet
   end
 
-  def import(rows)
-    result = ImportResult.new(imported: 0, skipped: 0, errors: [])
+  def import(rows, parse_errors: [])
+    result = ImportResult.new(imported: 0, skipped: 0, errors: [], parse_errors: parse_errors.to_a)
 
-    ActiveRecord::Base.transaction do
-      rows.each do |row|
-        import_row(row, result)
-      end
+    rows.each_with_index do |row, index|
+      import_row(row, index, result)
     end
 
-    result
-  rescue ActiveRecord::RecordInvalid => e
-    result.errors << e.message
     result
   end
 
   private
 
-  def import_row(row, result)
-    asset = Asset.find_or_create_by!(symbol: row[:symbol].upcase)
+  def import_row(row, index, result)
+    asset = Asset.find_or_create_by!(symbol: row[:symbol].to_s.upcase)
 
     tx = Transaction.new(
       wallet: @wallet,
@@ -40,10 +35,13 @@ class TransactionImporter
     if tx.save
       result.imported += 1
     else
-      result.errors << "Row #{row}: #{tx.errors.full_messages.join(', ')}"
+      result.errors << { row_index: index, message: tx.errors.full_messages.join(", ") }
       result.skipped += 1
     end
   rescue ActiveRecord::RecordNotUnique
+    result.skipped += 1
+  rescue ActiveRecord::RecordInvalid => e
+    result.errors << { row_index: index, message: e.message }
     result.skipped += 1
   end
 

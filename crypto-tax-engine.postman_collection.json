@@ -843,6 +843,95 @@
         }
 
       ]
+    },
+
+    {
+      "name": "7. Portfolio",
+      "item": [
+        {
+          "name": "Portfolio gains — all years",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/portfolio/gains"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Has portfolio gain fields', () => {",
+              "  pm.expect(body).to.have.property('total_gain');",
+              "  pm.expect(body).to.have.property('short_term_gain');",
+              "  pm.expect(body).to.have.property('long_term_gain');",
+              "  pm.expect(body.by_asset).to.be.an('array');",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "Portfolio gains — year=2025",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/portfolio/gains?year=2025",
+              "query": [{ "key": "year", "value": "2025" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Year is 2025', () => {",
+              "  pm.expect(pm.response.json().year).to.eql(2025);",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "Open positions",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/portfolio/open_positions"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns array of positions', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.be.an('array');",
+              "  if (body.length > 0) {",
+              "    pm.expect(body[0]).to.have.keys('asset', 'amount', 'cost_basis');",
+              "  }",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "Unrealized gains (BTC/ETH example)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/portfolio/unrealized_gains",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prices\": {\n    \"BTC\": \"50000\",\n    \"ETH\": \"3500\"\n  }\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Has by_asset and total_unrealized_gain', () => {",
+              "  pm.expect(body).to.have.property('by_asset');",
+              "  pm.expect(body.by_asset).to.be.an('array');",
+              "  pm.expect(body).to.have.property('total_unrealized_gain');",
+              "});"
+            ]}
+          }]
+        }
+      ]
     }
 
   ]

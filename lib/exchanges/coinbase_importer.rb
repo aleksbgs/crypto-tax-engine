@@ -21,22 +21,27 @@ module Exchanges
     end
 
     def import
-      rows = parse_csv
-      @importer.import(rows)
+      data = parse_csv
+      @importer.import(data[:rows], parse_errors: data[:parse_errors])
     end
 
     private
 
     def parse_csv
-      # Coinbase CSVs have a few header lines before the actual data
       lines = File.readlines(@file_path)
       data_start = lines.index { |l| l.start_with?("Timestamp") }
-      return [] if data_start.nil?
+      return { rows: [], parse_errors: [] } if data_start.nil?
 
       csv_data = lines[data_start..].join
-      CSV.parse(csv_data, headers: true).map do |row|
-        parse_row(row)
-      end.compact
+      rows = []
+      parse_errors = []
+      CSV.parse(csv_data, headers: true).each_with_index do |row, index|
+        parsed = parse_row(row)
+        rows << parsed if parsed
+      rescue ArgumentError, TypeError => e
+        parse_errors << { row_index: index + 1, message: e.message }
+      end
+      { rows: rows, parse_errors: parse_errors }
     end
 
     def parse_row(row)
@@ -58,9 +63,8 @@ module Exchanges
         tx_hash: row["ID"].presence,
         exchange: "coinbase"
       }
-    rescue ArgumentError, TypeError => e
-      Rails.logger.warn "CoinbaseImporter: skipping malformed row — #{e.message}"
-      nil
+    rescue ArgumentError, TypeError
+      raise
     end
   end
 end

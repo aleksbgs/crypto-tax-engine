@@ -1,3 +1,10 @@
+require "simplecov"
+SimpleCov.start "rails" do
+  add_filter "/spec/"
+  add_filter "/config/"
+  coverage_dir "coverage"
+end
+
 require "rails_helper"
 
 RSpec.configure do |config|

@@ -8,9 +8,8 @@ class ReconcileTransactionsJob < ApplicationJob
 
     Rails.logger.info "Reconciling transactions for wallet #{wallet.id} (#{wallet.name}) using #{method.upcase}"
 
-    # Clear existing tax lots before recalculating
     asset_ids = wallet.transactions.select(:asset_id).distinct.pluck(:asset_id)
-    TaxLot.where(asset_id: asset_ids).delete_all
+    TaxLot.where(asset_id: asset_ids).current.update_all(superseded_at: Time.current)
 
     wallet.transactions.ordered.group_by(&:asset_id).each do |_asset_id, txs|
       CostBasisCalculator.new(txs, method: method).calculate

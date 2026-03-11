@@ -8,11 +8,11 @@ module Api
       end
 
       def create
-        result = TransactionImporter.new(@wallet).import([transaction_params.to_h.symbolize_keys])
+        result = TransactionImporter.new(@wallet).import([transaction_params.to_h.symbolize_keys], parse_errors: [])
         if result.errors.empty?
           render json: { imported: result.imported }, status: :created
         else
-          render json: { errors: result.errors }, status: :unprocessable_entity
+          render json: { errors: result.errors.map { |e| e.is_a?(Hash) ? e[:message] : e } }, status: :unprocessable_entity
         end
       end
 
@@ -29,7 +29,12 @@ module Api
                          end
 
         result = importer_class.new(@wallet, params[:file].tempfile.path).import
-        render json: { imported: result.imported, skipped: result.skipped, errors: result.errors }
+        render json: {
+          imported: result.imported,
+          skipped: result.skipped,
+          errors: result.errors,
+          parse_errors: result.parse_errors
+        }
       end
 
       private

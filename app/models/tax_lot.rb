@@ -6,8 +6,10 @@ class TaxLot < ApplicationRecord
   validates :amount, numericality: { greater_than: 0 }
   validates :cost_basis, numericality: { greater_than_or_equal_to: 0 }
 
-  scope :open,      -> { where(disposed_at: nil) }
-  scope :closed,    -> { where.not(disposed_at: nil) }
+  scope :open,      -> { current.where(disposed_at: nil) }
+  scope :closed,    -> { current.where.not(disposed_at: nil) }
+  scope :current,   -> { where(superseded_at: nil) }
+  scope :superseded, -> { where.not(superseded_at: nil) }
   scope :fifo,      -> { order(:acquired_at) }
   scope :lifo,      -> { order(acquired_at: :desc) }
   scope :hifo,      -> { order(cost_basis: :desc) }

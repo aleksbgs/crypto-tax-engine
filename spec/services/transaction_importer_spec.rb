@@ -66,6 +66,7 @@ RSpec.describe TransactionImporter, type: :service do
 
       result = TransactionImporter.new(wallet).import([invalid, valid])
       expect(result.errors).not_to be_empty
+      expect(result.imported).to eq(1)
     end
   end
 

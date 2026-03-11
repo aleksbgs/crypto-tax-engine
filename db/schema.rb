@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2024_01_01_000004) do
+ActiveRecord::Schema[8.1].define(version: 2024_01_01_000005) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -31,10 +31,12 @@ ActiveRecord::Schema[8.1].define(version: 2024_01_01_000004) do
     t.datetime "created_at", null: false
     t.datetime "disposed_at"
     t.decimal "gain", precision: 36, scale: 18
+    t.datetime "superseded_at"
     t.bigint "transaction_id", null: false
     t.datetime "updated_at", null: false
     t.index ["acquired_at"], name: "index_tax_lots_on_acquired_at"
     t.index ["asset_id", "disposed_at"], name: "index_tax_lots_on_asset_id_and_disposed_at"
+    t.index ["asset_id", "superseded_at"], name: "index_tax_lots_on_asset_id_and_superseded_at"
     t.index ["asset_id"], name: "index_tax_lots_on_asset_id"
     t.index ["disposed_at"], name: "index_tax_lots_on_disposed_at"
     t.index ["transaction_id"], name: "index_tax_lots_on_transaction_id"

@@ -18,10 +18,10 @@ RSpec.describe ReconcileTransactionsJob, type: :job do
 
   it "clears and recreates lots on re-run" do
     described_class.perform_now(wallet.id)
-    lots_after_first = TaxLot.count
+    current_count_after_first = TaxLot.current.count
 
     described_class.perform_now(wallet.id)
-    expect(TaxLot.count).to eq(lots_after_first)
+    expect(TaxLot.current.count).to eq(current_count_after_first)
   end
 
   it "queues on default queue" do
