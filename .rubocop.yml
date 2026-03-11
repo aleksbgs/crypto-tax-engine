@@ -1,6 +1,7 @@
-require:
+# Use plugins (required for RuboCop 1.72+); see https://docs.rubocop.org/rubocop/plugin_migration_guide.html
+# rubocop-rspec is omitted until rubocop-rspec_rails is compatible with RuboCop 1.85+ (inject_defaults! API)
+plugins:
   - rubocop-rails
-  - rubocop-rspec
 
 AllCops:
   NewCops: enable
@@ -23,6 +24,3 @@ Metrics/BlockLength:
   Exclude:
     - "spec/**/*"
     - "config/routes.rb"
-
-RSpec/ExampleLength:
-  Max: 25
